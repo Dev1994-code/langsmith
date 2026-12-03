@@ -1,0 +1,21 @@
+# Versions this was built and tested against.
+langsmith==0.13.0
+openai==2.54.0
+
+langgraph==1.2.11
+langchain-core==1.6.3
+langchain-groq==1.1.3
+
+# Search backends. Tavily is optional (blocked from Ethiopia); ddgs and
+# wikipedia need no key and are what actually run. See search.py.
+ddgs==9.16.1
+wikipedia==1.4.0
+langchain-tavily==0.2.18
+
+# Lets app.get_graph().draw_ascii() work offline. Without it, LangGraph can
+# only render via draw_mermaid_png(), which posts to mermaid.ink.
+grandalf
+
+python-dotenv==1.2.3
+notebook
+ipykernel
