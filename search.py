@@ -118,15 +118,19 @@ BACKENDS = [("tavily", _tavily), ("duckduckgo", _duckduckgo),
             ("wikipedia", _wikipedia)]
 
 
-def search_web(question: str, max_results: int = 2,
-               prefer: str | None = None) -> tuple[str, str]:
-    """Search the web. Returns (text, backend_used).
+def search_chunks(question: str, max_results: int = 2,
+                  prefer: str | None = None) -> tuple[list[str], str]:
+    """Search the web. Returns (list_of_result_texts, backend_used).
+
+    The list form matters for `run_type="retriever"` traces: LangSmith renders
+    each retrieved document separately, so joining them into one string first
+    would collapse three results into one unreadable block.
 
     Args:
         question: the search query.
         max_results: how many results to ask the backend for.
         prefer: force a single backend — "duckduckgo", "wikipedia" or
-            "tavily". Useful in the notebook for comparing them.
+            "tavily". Useful for comparing them side by side.
     """
     chain = BACKENDS
     if prefer:
@@ -140,9 +144,29 @@ def search_web(question: str, max_results: int = 2,
         try:
             chunks = fn(question, max_results)
             if chunks:
-                return "\n\n".join(chunks), name
+                return chunks, name
             errors.append(f"{name}: empty")
         except Exception as exc:
             errors.append(f"{name}: {type(exc).__name__}")
 
-    return f"{NO_RESULTS} ({'; '.join(errors)})", "none"
+    return [f"{NO_RESULTS} ({'; '.join(errors)})"], "none"
+
+
+def search_web(question: str, max_results: int = 2,
+               prefer: str | None = None) -> tuple[str, str]:
+    """Search the web. Returns (text, backend_used) — results joined."""
+    chunks, backend = search_chunks(question, max_results, prefer)
+    return "\n\n".join(chunks), backend
+
+
+def as_documents(chunks: list[str], backend: str) -> list[dict]:
+    """Shape results the way a LangSmith retriever run expects.
+
+    `run_type="retriever"` only gets the special document rendering if each
+    item is a dict with exactly these keys. Return plain strings and the run
+    still traces, but the UI shows a flat list instead of document cards.
+    """
+    return [{"page_content": text,
+             "type": "Document",
+             "metadata": {"backend": backend, "rank": i}}
+            for i, text in enumerate(chunks, 1)]

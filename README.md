@@ -146,10 +146,54 @@ recording.
 ```
 config.py       keys, the Groq-as-OpenAI client, tracing env vars
 search.py       the fallback chain: Tavily -> DuckDuckGo -> Wikipedia
+                  search_chunks()  -> list of results, for retriever runs
+                  search_web()     -> joined string, for plain prompts
+                  as_documents()   -> the shape a retriever run needs
 eli5.py         the app in plain Python — @traceable on three functions
 graph.py        the same app in LangGraph — state, nodes, edges
-eli5_01_tracing.ipynb    step-by-step walkthrough (video 1)
+eli5_01_tracing.ipynb      video 1 — @traceable and the trace tree
+eli5_02_run_types.ipynb    video 2 — llm / retriever / tool run types
 ```
+
+---
+
+## Notebook 2 — run types
+
+`run_type` tells LangSmith *what kind* of work a function did, which unlocks
+per-type rendering: messages by role for `llm`, document cards for
+`retriever`, tool steps for `tool`.
+
+**The real lesson is that the type alone is not enough — each type has a shape
+contract, and breaking it fails silently.** Annotate a function
+`run_type="retriever"` but return plain strings and the run still traces; you
+just lose the document cards and never find out. The notebook does this
+deliberately (`retrieve_docs_wrong`) so you can compare the two in the UI.
+
+Unlike the reference course, which uses three hardcoded strings, the retriever
+demo here retrieves **real** documents and puts the answering backend in each
+document's metadata — so the trace records which search engine produced the
+context.
+
+### Three Groq differences, all found by testing
+
+The course's tool-calling example does not port directly:
+
+1. **`tool_choice="required"` fails** — `400 Tool choice is required, but model
+   did [not call one]`. You cannot force a call, so the demo question has to be
+   something the model genuinely cannot know. "What is LangSmith used for?"
+   gets answered from memory; weather does not.
+2. **The follow-up call must keep `tools=`.** The course does
+   `call_openai(inputs, None)` for the final answer. On `gpt-oss-120b` that
+   fails with `400 Tool choice is none, but model called a tool` — it attempts
+   a built-in tool even when none are offered.
+3. **The tool must return a definitive answer.** Wired to the real web search,
+   the model looped four times with reworded queries because snippets never
+   contained actual weather. It was behaving correctly — the tool was not
+   answering. A stub returning concrete data terminates in one call.
+
+Point 3 is a genuine lesson about agents rather than a workaround: **a tool
+that returns vague results causes retry loops**, and the trace is where you
+see it happen.
 
 ---
 
