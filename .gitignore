@@ -3,6 +3,9 @@
 .env.*
 !.env.example
 
+# Local state written by `langgraph dev` — in-memory server cache and db
+.langgraph_api/
+
 # Python
 __pycache__/
 *.py[cod]

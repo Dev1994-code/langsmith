@@ -1,0 +1,9 @@
+{
+  "dependencies": ["."],
+  "graphs": {
+    "ELI5 (working)": "./graphs.py:eli5_working",
+    "ELI5 (buggy)": "./graphs.py:eli5_buggy",
+    "ELI5 (flaky)": "./graphs.py:eli5_flaky"
+  },
+  "env": "./.env"
+}

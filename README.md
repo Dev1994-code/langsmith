@@ -151,9 +151,78 @@ search.py       the fallback chain: Tavily -> DuckDuckGo -> Wikipedia
                   as_documents()   -> the shape a retriever run needs
 eli5.py         the app in plain Python — @traceable on three functions
 graph.py        the same app in LangGraph — state, nodes, edges
-eli5_01_tracing.ipynb      video 1 — @traceable and the trace tree
-eli5_02_run_types.ipynb    video 2 — llm / retriever / tool run types
+graphs.py       three graph variants: working, buggy, flaky
+langgraph.json  registers them so `langgraph dev` serves all three
+eli5_01_tracing.ipynb          video 1 — @traceable and the trace tree
+eli5_02_run_types.ipynb        video 2 — llm / retriever / tool run types
+eli5_03_debugging_studio.ipynb video 3 — finding planted bugs from state
 ```
+
+---
+
+## Notebook 3 — debugging with Studio
+
+```bash
+langgraph dev        # serves all three graphs on http://127.0.0.1:2024
+```
+
+Studio's UI is hosted by LangSmith but talks to **your laptop** — the browser
+is just a front end pointed at `localhost:2024`. Code and keys never leave the
+machine. If your browser blocks localhost, `langgraph dev --tunnel` routes
+through Cloudflare.
+
+Three variants are registered, two broken on purpose:
+
+| Graph | Bug | Visible in the answer? |
+| --- | --- | --- |
+| `ELI5 (working)` | none | — |
+| `ELI5 (buggy)` | prompt asks for maximal technical detail | **yes** — obviously too technical |
+| `ELI5 (flaky)` | search returns nothing if the question says "economics" | **no** — reads as a polite refusal |
+
+**Neither raises an exception.** Both produce confident, grammatical prose.
+That is realistic: LLM bugs are rarely crashes, they are plausible wrong
+answers, and you cannot grep for those.
+
+### The diagnosis, in one table
+
+Reading the *answers* finds the buggy graph and misses the flaky one — a
+refusal is indistinguishable from correct behaviour on a question the app
+genuinely should not answer. Reading the **state** settles it immediately:
+
+```
+graph                  backend      chars   content
+ELI5 (flaky)           flaky        17      'No results found.'
+ELI5 (buggy)           duckduckgo   4535    'Complexity economics - Wikipedia...'
+ELI5 (working)         duckduckgo   4535    'Complexity economics - Wikipedia...'
+```
+
+17 characters against 4,535. The model behaved perfectly — it was handed
+nothing and said so.
+
+The `backend` field is what makes it conclusive, and it exists only because
+notebook 2 put it in the retriever's document metadata. That is the payoff for
+bothering with run types.
+
+### A mistake worth keeping
+
+The probe table originally judged failure by length — "fewer than 50
+characters". It reported a genuine search failure as `ok` at 92 characters,
+because the real web search had hiccuped for an unrelated reason.
+
+A length threshold cannot distinguish *deliberately sabotaged* from *the
+internet hiccuped*. The backend label can, so the table now judges by that and
+reports the two cases differently.
+
+### The two bugs need opposite techniques
+
+| | flaky | buggy |
+| --- | --- | --- |
+| found by | inspecting **state** | comparing **prompts** |
+| visible in a trace? | yes — empty documents | no, nothing malfunctioned |
+| visible in the output? | no | yes |
+
+Tracing finds the bug you cannot see in the output; reading the output finds
+the bug the trace cannot show you. Neither replaces the other.
 
 ---
 
